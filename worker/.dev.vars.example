@@ -1,0 +1,3 @@
+# Copy to .dev.vars for `npx wrangler dev`. .dev.vars is gitignored; never commit it.
+RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxxxx
+RAZORPAY_KEY_SECRET=your_test_secret_here

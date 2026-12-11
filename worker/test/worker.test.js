@@ -1,0 +1,55 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import worker from "../src/index.js";
+
+const env = {
+  RAZORPAY_KEY_ID: "rzp_test_dummy",
+  RAZORPAY_KEY_SECRET: "dummy_secret",
+  ALLOWED_ORIGINS: "https://consult.ajmal.science",
+  FIRST_CALL_PAISE: "150000",
+  CURRENCY: "INR",
+};
+const call = (path, body, e = env) =>
+  worker.fetch(new Request("https://w.test" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "https://consult.ajmal.science" },
+    body: JSON.stringify(body),
+  }), e);
+
+test("create-order uses the server price and returns the order", async (t) => {
+  let sent;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    sent = JSON.parse(init.body);
+    assert.equal(init.headers.Authorization, "Basic " + btoa("rzp_test_dummy:dummy_secret"));
+    return new Response(JSON.stringify({ id: "order_X", amount: sent.amount, currency: "INR" }), { status: 200 });
+  });
+  const res = await call("/api/create-order", { item: "first-call", amount: 1 });
+  assert.equal(res.status, 200);
+  assert.equal(sent.amount, 150000);
+  assert.deepEqual(await res.json(), { order_id: "order_X", amount: 150000, currency: "INR", key_id: "rzp_test_dummy" });
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://consult.ajmal.science");
+});
+
+test("create-order rejects amounts under 100 paise and unknown items", async () => {
+  assert.equal((await call("/api/create-order", { item: "first-call" }, { ...env, FIRST_CALL_PAISE: "99" })).status, 400);
+  assert.equal((await call("/api/create-order", { item: "nope" })).status, 400);
+});
+
+test("create-order maps Razorpay auth failure to 401 and other errors to 500", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 401 }));
+  assert.equal((await call("/api/create-order", { item: "first-call" })).status, 401);
+  t.mock.restoreAll();
+  t.mock.method(globalThis, "fetch", async () => new Response('{"error":{"description":"bad"}}', { status: 400 }));
+  assert.equal((await call("/api/create-order", { item: "first-call" })).status, 500);
+});
+
+test("verify-payment accepts a correct signature and rejects a wrong one", async () => {
+  const sig = createHmac("sha256", "dummy_secret").update("order_X|pay_Y").digest("hex");
+  const ok = await call("/api/verify-payment", { razorpay_order_id: "order_X", razorpay_payment_id: "pay_Y", razorpay_signature: sig });
+  assert.equal(ok.status, 200);
+  const bad = await call("/api/verify-payment", { razorpay_order_id: "order_X", razorpay_payment_id: "pay_Y", razorpay_signature: sig.replace(/.$/, "0") === sig ? sig.replace(/.$/, "1") : sig.replace(/.$/, "0") });
+  assert.equal(bad.status, 400);
+  const missing = await call("/api/verify-payment", { razorpay_order_id: "order_X" });
+  assert.equal(missing.status, 400);
+});

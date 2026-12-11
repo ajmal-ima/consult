@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/notebook.css" />
-  <style>:root { --hl: var(--c-ochre); --hl-ink: var(--c-ochre); }</style>
+  <style>:root { --hl: var(--c-ochre); --hl-ink: var(--c-ochre); } .pay-status.ok { color: var(--c-green); font-style: normal; } .pay-status.err { color: var(--c-red); font-style: normal; }</style>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -43,6 +43,8 @@
   </script>
   
   <script defer src="/gc.js"></script>
+  <script defer src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script defer src="/pay.js"></script>
   <script defer data-goatcounter="https://ajmalscience.goatcounter.com/count" src="/count.js"></script>
 </head>
 <body>
@@ -118,6 +120,8 @@
       <div class="wrap narrow">
         <h2><span>Book a call</span></h2>
         <p style="margin-top:.6rem"><a class="btn go" data-goatcounter-click="consult-book" href="mailto:ajmal1729@gmail.com?subject=Consultation%20call">Book a call</a></p>
+        <p style="margin-top:.6rem"><button type="button" class="btn" id="pay-first-call" data-api="" data-goatcounter-click="consult-pay" hidden>Pay for a first call</button></p>
+        <p id="pay-status" class="aside pay-status" role="status" aria-live="polite"></p>
         <p class="aside" style="margin-top:.8rem">Prefer email? Write to <a href="mailto:ajmal1729@gmail.com?subject=Consultation">ajmal1729@gmail.com</a> with a line about what you need.</p>
         <p class="aside">Students looking for career advice: that's free, on <a href="https://careers.ajmal.science/">careers.ajmal.science</a>.</p>
       </div>
