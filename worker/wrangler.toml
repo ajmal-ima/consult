@@ -5,7 +5,11 @@ compatibility_date = "2026-12-01"
 # Plain settings (not secret). The two Razorpay keys are set as secrets:
 #   npx wrangler secret put RAZORPAY_KEY_ID
 #   npx wrangler secret put RAZORPAY_KEY_SECRET
+#   npx wrangler secret put RAZORPAY_WEBHOOK_SECRET
+#   npx wrangler secret put RESEND_API_KEY
 [vars]
 ALLOWED_ORIGINS = "https://consult.ajmal.science,http://localhost:8000"
 FIRST_CALL_PAISE = "244900"
 CURRENCY = "INR"
+NOTIFY_EMAIL = "ajmal1729@gmail.com"
+# MAIL_FROM = "Ajmal <consult@ajmal.science>"  # set once the domain is verified in Resend; enables client receipts
