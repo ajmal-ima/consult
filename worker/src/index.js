@@ -3,9 +3,12 @@
 //
 // Secrets live only in Cloudflare (wrangler secret put / dashboard), never in git:
 //   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET
-// Plain vars (wrangler.toml): ALLOWED_ORIGINS, FIRST_CALL_PAISE, CURRENCY
+//   RAZORPAY_WEBHOOK_SECRET, RESEND_API_KEY   (for booking emails)
+// Plain vars (wrangler.toml): ALLOWED_ORIGINS, FIRST_CALL_PAISE, CURRENCY,
+//   NOTIFY_EMAIL (where booking emails go), MAIL_FROM (sender; optional)
 //
 //   POST /api/create-order   { item: "first-call", customer: { name, email, need } }  -> { order_id, amount, currency, key_id }
+//   POST /api/razorpay-webhook  (called by Razorpay on payment.captured; emails you the booking)
 //   POST /api/verify-payment { razorpay_order_id, razorpay_payment_id, razorpay_signature } -> { ok: true }
 
 const RAZORPAY_ORDERS = "https://api.razorpay.com/v1/orders";
@@ -18,6 +21,7 @@ export default {
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+    if (url.pathname === "/api/razorpay-webhook") return handleWebhook(request, env);
     if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {
       return json({ error: "Payments are not configured yet" }, 500, cors);
     }
@@ -104,6 +108,88 @@ async function verifyPayment(body, env, cors) {
     return json({ ok: false, error: "Signature mismatch" }, 400, cors);
   }
   return json({ ok: true, order_id: orderId, payment_id: paymentId }, 200, cors);
+}
+
+// Razorpay calls this after a payment is captured. We check its signature
+// (HMAC-SHA256 of the raw body with the webhook secret), then email the booking.
+async function handleWebhook(request, env) {
+  if (!env.RAZORPAY_WEBHOOK_SECRET) return json({ error: "Webhook not configured" }, 500);
+  const raw = await request.text();
+  const signature = request.headers.get("X-Razorpay-Signature") || "";
+  const expected = await hmacSha256Hex(env.RAZORPAY_WEBHOOK_SECRET, raw);
+  if (!timingSafeEqual(expected, signature)) return json({ error: "Bad signature" }, 400);
+
+  let event;
+  try {
+    event = JSON.parse(raw);
+  } catch {
+    return json({ error: "Invalid JSON" }, 400);
+  }
+  if (event.event !== "payment.captured") return json({ ok: true, ignored: event.event }, 200);
+
+  const p = (event.payload && event.payload.payment && event.payload.payment.entity) || {};
+  const notes = p.notes || {};
+  const booking = {
+    name: notes.name || "",
+    email: notes.email || p.email || "",
+    need: notes.need || "",
+    amount: ((p.amount || 0) / 100).toLocaleString("en-IN", { style: "currency", currency: p.currency || "INR" }),
+    paymentId: p.id || "",
+    orderId: p.order_id || "",
+  };
+
+  if (env.RESEND_API_KEY && env.NOTIFY_EMAIL) {
+    const sent = await sendEmail(env, {
+      to: env.NOTIFY_EMAIL,
+      reply_to: booking.email || undefined,
+      subject: `New consultation booking: ${booking.name || booking.email || booking.paymentId}`,
+      text: [
+        `${booking.name || "Someone"} paid ${booking.amount} for a first call.`,
+        "",
+        `Name:  ${booking.name}`,
+        `Email: ${booking.email}`,
+        `Topic: ${booking.need}`,
+        "",
+        `Payment: ${booking.paymentId}`,
+        `Order:   ${booking.orderId}`,
+        "",
+        "Reply to this email to write to them directly.",
+      ].join("\n"),
+    });
+    // A failed send returns 500 so Razorpay retries the webhook later.
+    if (!sent) return json({ error: "Email failed" }, 500);
+
+    if (env.MAIL_FROM && booking.email) {
+      await sendEmail(env, {
+        to: booking.email,
+        reply_to: env.NOTIFY_EMAIL,
+        subject: "Your consultation call with Ajmal",
+        text: [
+          `Hi ${booking.name || "there"},`,
+          "",
+          `Thanks for booking a first call (${booking.amount}, payment ${booking.paymentId}).`,
+          "I'll email you within a day to fix a time. If anything changes, just reply to this email.",
+          "",
+          "Ajmal",
+          "consult.ajmal.science",
+        ].join("\n"),
+      });
+    }
+  }
+  return json({ ok: true }, 200);
+}
+
+async function sendEmail(env, msg) {
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.RESEND_API_KEY}` },
+      body: JSON.stringify({ from: env.MAIL_FROM || "consult.ajmal.science <onboarding@resend.dev>", ...msg }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 async function hmacSha256Hex(secret, message) {

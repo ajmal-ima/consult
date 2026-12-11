@@ -60,3 +60,37 @@ test("create-order requires a name and a valid email", async () => {
   assert.equal((await call("/api/create-order", { item: "first-call" })).status, 400);
   assert.equal((await call("/api/create-order", { item: "first-call", customer: { name: "A", email: "nope" } })).status, 400);
 });
+
+const hookEnv = { ...env, RAZORPAY_WEBHOOK_SECRET: "whsec", RESEND_API_KEY: "re_x", NOTIFY_EMAIL: "me@example.com" };
+const hookBody = JSON.stringify({
+  event: "payment.captured",
+  payload: { payment: { entity: { id: "pay_Y", order_id: "order_X", amount: 244900, currency: "INR", email: "asha@example.com", notes: customer } } },
+});
+const hook = (body, sig) => worker.fetch(new Request("https://w.test/api/razorpay-webhook", {
+  method: "POST", headers: { "X-Razorpay-Signature": sig }, body,
+}), hookEnv);
+
+test("webhook emails the booking when the signature is right", async (t) => {
+  const mails = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => { mails.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); });
+  const sig = createHmac("sha256", "whsec").update(hookBody).digest("hex");
+  const res = await hook(hookBody, sig);
+  assert.equal(res.status, 200);
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0].to, "me@example.com");
+  assert.equal(mails[0].reply_to, "asha@example.com");
+  assert.match(mails[0].text, /School quantum club/);
+  assert.match(mails[0].text, /pay_Y/);
+});
+
+test("webhook rejects a bad signature and sends nothing", async (t) => {
+  const f = t.mock.method(globalThis, "fetch", async () => new Response("{}"));
+  assert.equal((await hook(hookBody, "nope")).status, 400);
+  assert.equal(f.mock.callCount(), 0);
+});
+
+test("webhook returns 500 when the email fails, so Razorpay retries", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 500 }));
+  const sig = createHmac("sha256", "whsec").update(hookBody).digest("hex");
+  assert.equal((await hook(hookBody, sig)).status, 500);
+});
