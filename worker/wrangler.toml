@@ -1,0 +1,11 @@
+name = "consult-pay"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Plain settings (not secret). The two Razorpay keys are set as secrets:
+#   npx wrangler secret put RAZORPAY_KEY_ID
+#   npx wrangler secret put RAZORPAY_KEY_SECRET
+[vars]
+ALLOWED_ORIGINS = "https://consult.ajmal.science,http://localhost:8000"
+FIRST_CALL_PAISE = "244900"
+CURRENCY = "INR"
