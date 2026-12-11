@@ -11,7 +11,7 @@ signatures, so the key secret never reaches the browser or this repo.
 2. Add the keys as secrets (you'll be prompted to paste each one):
    `npx wrangler secret put RAZORPAY_KEY_ID`
    `npx wrangler secret put RAZORPAY_KEY_SECRET`
-3. Set the price in `wrangler.toml` (`FIRST_CALL_PAISE`, e.g. 150000 = ₹1,500).
+3. Set the price in `wrangler.toml` (`FIRST_CALL_PAISE`, 244900 = ₹2,449).
 4. `npx wrangler deploy`. It prints a URL like
    `https://consult-pay.<you>.workers.dev`.
 5. Put that URL in `data-api` on the `#pay-first-call` button in

@@ -7,5 +7,5 @@ compatibility_date = "2026-12-01"
 #   npx wrangler secret put RAZORPAY_KEY_SECRET
 [vars]
 ALLOWED_ORIGINS = "https://consult.ajmal.science,http://localhost:8000"
-FIRST_CALL_PAISE = "100"
+FIRST_CALL_PAISE = "244900"
 CURRENCY = "INR"
