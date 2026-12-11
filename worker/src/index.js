@@ -5,7 +5,7 @@
 //   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET
 // Plain vars (wrangler.toml): ALLOWED_ORIGINS, FIRST_CALL_PAISE, CURRENCY
 //
-//   POST /api/create-order   { item: "first-call" }  -> { order_id, amount, currency, key_id }
+//   POST /api/create-order   { item: "first-call", customer: { name, email, need } }  -> { order_id, amount, currency, key_id }
 //   POST /api/verify-payment { razorpay_order_id, razorpay_payment_id, razorpay_signature } -> { ok: true }
 
 const RAZORPAY_ORDERS = "https://api.razorpay.com/v1/orders";
@@ -46,6 +46,9 @@ async function createOrder(body, env, cors) {
   if (!Number.isInteger(amount)) return json({ error: "Unknown item" }, 400, cors);
   if (amount < MIN_PAISE) return json({ error: "Amount must be at least 100 paise" }, 400, cors);
 
+  const customer = cleanCustomer(body.customer);
+  if (!customer) return json({ error: "Please give your name and a valid email" }, 400, cors);
+
   const currency = env.CURRENCY || "INR";
   const receipt = `consult_${Date.now()}`;
 
@@ -57,7 +60,7 @@ async function createOrder(body, env, cors) {
         "Content-Type": "application/json",
         Authorization: "Basic " + btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`),
       },
-      body: JSON.stringify({ amount, currency, receipt, notes: { item: body.item } }),
+      body: JSON.stringify({ amount, currency, receipt, notes: { item: body.item, ...customer } }),
     });
   } catch {
     return json({ error: "Could not reach Razorpay" }, 500, cors);
@@ -76,6 +79,18 @@ async function createOrder(body, env, cors) {
     200,
     cors
   );
+}
+
+// Name, email and a short note travel with the order, so they show in the
+// Razorpay dashboard next to the payment. Razorpay caps each note at 256 chars.
+function cleanCustomer(c) {
+  if (!c || typeof c !== "object") return null;
+  const clip = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  const name = clip(c.name, 100);
+  const email = clip(c.email, 200);
+  const need = clip(c.need, 250);
+  if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  return { name, email, need };
 }
 
 async function verifyPayment(body, env, cors) {

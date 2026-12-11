@@ -2,12 +2,13 @@
 // The order is created and the payment verified by the consult-pay Worker
 // (see worker/). This file only ever sees the public key id, never the secret.
 (function () {
+  var form = document.getElementById("pay-form");
   var btn = document.getElementById("pay-first-call");
   var status = document.getElementById("pay-status");
-  if (!btn) return;
-  var api = (btn.getAttribute("data-api") || "").replace(/\/$/, "");
-  if (!api) return; // Worker not deployed yet: keep the button hidden.
-  btn.hidden = false;
+  if (!form || !btn) return;
+  var api = (form.getAttribute("data-api") || "").replace(/\/$/, "");
+  if (!api) return; // Worker not deployed yet: keep the form hidden.
+  form.hidden = false;
 
   function say(msg, kind) {
     status.textContent = msg;
@@ -34,20 +35,27 @@
       razorpay_payment_id: resp.razorpay_payment_id,
       razorpay_signature: resp.razorpay_signature,
     }).then(function () {
+      form.reset();
       say("Paid, thank you. I'll email you within a day to fix a time. Payment id: " + resp.razorpay_payment_id, "ok");
     }).catch(function (err) {
       say("The payment went through but I couldn't confirm it here (" + err.message + "). Please email me the payment id " + resp.razorpay_payment_id + ".", "err");
     });
   }
 
-  btn.addEventListener("click", function () {
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var customer = {
+      name: form.elements.name.value.trim(),
+      email: form.elements.email.value.trim(),
+      need: form.elements.need.value.trim(),
+    };
     if (typeof window.Razorpay !== "function") {
       say("The payment window didn't load. Check your connection and try again.", "err");
       return;
     }
     btn.disabled = true;
     say("Opening the payment window…");
-    post("/api/create-order", { item: "first-call" }).then(function (order) {
+    post("/api/create-order", { item: "first-call", customer: customer }).then(function (order) {
       var rzp = new window.Razorpay({
         key: order.key_id,
         order_id: order.order_id,
@@ -56,6 +64,8 @@
         name: "Ajmal Ibn Mohammed Althaf",
         description: "First consultation call",
         theme: { color: "#3b4fa0" },
+        prefill: { name: customer.name, email: customer.email },
+        notes: { name: customer.name, email: customer.email, need: customer.need },
         handler: function (resp) { btn.disabled = false; verify(resp); },
         modal: {
           ondismiss: function () { btn.disabled = false; say("Payment cancelled. Nothing was charged."); },

@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/notebook.css" />
-  <style>:root { --hl: var(--c-ochre); --hl-ink: var(--c-ochre); } .pay-status.ok { color: var(--c-green); font-style: normal; } .pay-status.err { color: var(--c-red); font-style: normal; }</style>
+  <style>:root { --hl: var(--c-ochre); --hl-ink: var(--c-ochre); } .pay-status.ok { color: var(--c-green); font-style: normal; } .pay-status.err { color: var(--c-red); font-style: normal; } .pay-form { display: grid; gap: .7rem; margin-top: 1rem; max-width: 34rem; } .pay-form[hidden] { display: none; } .pay-form label { display: grid; gap: .25rem; font-family: var(--hand); font-size: 1.25rem; } .pay-form input, .pay-form textarea { font: 1rem/1.4 var(--text); color: var(--ink); background: var(--card); border: 2px solid var(--ink); border-radius: 6px; padding: .5rem .6rem; }</style>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -120,7 +120,12 @@
       <div class="wrap narrow">
         <h2><span>Book a call</span></h2>
         <p style="margin-top:.6rem"><a class="btn go" data-goatcounter-click="consult-book" href="mailto:ajmal1729@gmail.com?subject=Consultation%20call">Book a call</a></p>
-        <p style="margin-top:.6rem"><button type="button" class="btn" id="pay-first-call" data-api="https://consult-pay.ajmal1729.workers.dev" data-goatcounter-click="consult-pay" hidden>Pay ₹2,449 for a first call</button></p>
+        <form class="pay-form" id="pay-form" data-api="https://consult-pay.ajmal1729.workers.dev" hidden>
+          <label>Your name <input name="name" autocomplete="name" required maxlength="100" /></label>
+          <label>Email <input name="email" type="email" autocomplete="email" required maxlength="200" /></label>
+          <label>What would you like to talk about? <textarea name="need" rows="3" required maxlength="250" placeholder="e.g. starting a quantum computing club at our school"></textarea></label>
+          <p><button type="submit" class="btn" id="pay-first-call" data-goatcounter-click="consult-pay">Pay ₹2,449 for a first call</button></p>
+        </form>
         <p id="pay-status" class="aside pay-status" role="status" aria-live="polite"></p>
         <p class="aside" style="margin-top:.8rem">Prefer email? Write to <a href="mailto:ajmal1729@gmail.com?subject=Consultation">ajmal1729@gmail.com</a> with a line about what you need.</p>
         <p class="aside">Students looking for career advice: that's free, on <a href="https://careers.ajmal.science/">careers.ajmal.science</a>.</p>
