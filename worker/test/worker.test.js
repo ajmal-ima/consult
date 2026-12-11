@@ -10,6 +10,7 @@ const env = {
   FIRST_CALL_PAISE: "150000",
   CURRENCY: "INR",
 };
+const customer = { name: "Asha", email: "asha@example.com", need: "School quantum club" };
 const call = (path, body, e = env) =>
   worker.fetch(new Request("https://w.test" + path, {
     method: "POST",
@@ -24,24 +25,25 @@ test("create-order uses the server price and returns the order", async (t) => {
     assert.equal(init.headers.Authorization, "Basic " + btoa("rzp_test_dummy:dummy_secret"));
     return new Response(JSON.stringify({ id: "order_X", amount: sent.amount, currency: "INR" }), { status: 200 });
   });
-  const res = await call("/api/create-order", { item: "first-call", amount: 1 });
+  const res = await call("/api/create-order", { item: "first-call", amount: 1, customer });
   assert.equal(res.status, 200);
   assert.equal(sent.amount, 150000);
+  assert.deepEqual(sent.notes, { item: "first-call", ...customer });
   assert.deepEqual(await res.json(), { order_id: "order_X", amount: 150000, currency: "INR", key_id: "rzp_test_dummy" });
   assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://consult.ajmal.science");
 });
 
 test("create-order rejects amounts under 100 paise and unknown items", async () => {
-  assert.equal((await call("/api/create-order", { item: "first-call" }, { ...env, FIRST_CALL_PAISE: "99" })).status, 400);
-  assert.equal((await call("/api/create-order", { item: "nope" })).status, 400);
+  assert.equal((await call("/api/create-order", { item: "first-call", customer }, { ...env, FIRST_CALL_PAISE: "99" })).status, 400);
+  assert.equal((await call("/api/create-order", { item: "nope", customer })).status, 400);
 });
 
 test("create-order maps Razorpay auth failure to 401 and other errors to 500", async (t) => {
   t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 401 }));
-  assert.equal((await call("/api/create-order", { item: "first-call" })).status, 401);
+  assert.equal((await call("/api/create-order", { item: "first-call", customer })).status, 401);
   t.mock.restoreAll();
   t.mock.method(globalThis, "fetch", async () => new Response('{"error":{"description":"bad"}}', { status: 400 }));
-  assert.equal((await call("/api/create-order", { item: "first-call" })).status, 500);
+  assert.equal((await call("/api/create-order", { item: "first-call", customer })).status, 500);
 });
 
 test("verify-payment accepts a correct signature and rejects a wrong one", async () => {
@@ -52,4 +54,9 @@ test("verify-payment accepts a correct signature and rejects a wrong one", async
   assert.equal(bad.status, 400);
   const missing = await call("/api/verify-payment", { razorpay_order_id: "order_X" });
   assert.equal(missing.status, 400);
+});
+
+test("create-order requires a name and a valid email", async () => {
+  assert.equal((await call("/api/create-order", { item: "first-call" })).status, 400);
+  assert.equal((await call("/api/create-order", { item: "first-call", customer: { name: "A", email: "nope" } })).status, 400);
 });
