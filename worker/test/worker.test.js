@@ -119,6 +119,19 @@ test("webhook emails the booking when the signature is right", async (t) => {
   assert.match(mails[0].text, /pay_Y/);
 });
 
+test("webhook emails every address in NOTIFY_EMAIL, and replies to the buyer", async (t) => {
+  const mails = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => { mails.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); });
+  const sig = createHmac("sha256", "whsec").update(hookBody).digest("hex");
+  const env2 = { ...hookEnv, NOTIFY_EMAIL: "me@example.com, also@example.com" };
+  const res = await worker.fetch(new Request("https://w.test/api/razorpay-webhook", {
+    method: "POST", headers: { "X-Razorpay-Signature": sig }, body: hookBody,
+  }), env2);
+  assert.equal(res.status, 200);
+  assert.deepEqual(mails.map((m) => m.to), ["me@example.com", "also@example.com"]);
+  assert.deepEqual(mails.map((m) => m.reply_to), ["asha@example.com", "asha@example.com"]);
+});
+
 test("webhook rejects a bad signature and sends nothing", async (t) => {
   const f = t.mock.method(globalThis, "fetch", async () => new Response("{}"));
   assert.equal((await hook(hookBody, "nope")).status, 400);
