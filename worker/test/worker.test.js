@@ -28,14 +28,35 @@ test("create-order uses the server price and returns the order", async (t) => {
   const res = await call("/api/create-order", { item: "first-call", amount: 1, customer });
   assert.equal(res.status, 200);
   assert.equal(sent.amount, 150000);
-  assert.deepEqual(sent.notes, { item: "first-call", ...customer });
-  assert.deepEqual(await res.json(), { order_id: "order_X", amount: 150000, currency: "INR", key_id: "rzp_test_dummy" });
+  assert.deepEqual(sent.notes, { item: "first-call", product: "45-minute first call", ...customer });
+  assert.deepEqual(await res.json(), {
+    order_id: "order_X",
+    amount: 150000,
+    currency: "INR",
+    key_id: "rzp_test_dummy",
+    product: "45-minute first call",
+  });
   assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://consult.ajmal.science");
 });
 
 test("create-order rejects amounts under 100 paise and unknown items", async () => {
   assert.equal((await call("/api/create-order", { item: "first-call", customer }, { ...env, FIRST_CALL_PAISE: "99" })).status, 400);
   assert.equal((await call("/api/create-order", { item: "nope", customer })).status, 400);
+  assert.equal((await call("/api/create-order", { item: "career-session", customer })).status, 400);
+});
+
+test("create-order serves the career session at its own price and names it", async (t) => {
+  let sent;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    sent = JSON.parse(init.body);
+    return new Response(JSON.stringify({ id: "order_C", amount: sent.amount, currency: "INR" }), { status: 200 });
+  });
+  const res = await call("/api/create-order", { item: "career-session", customer }, { ...env, CAREER_SESSION_PAISE: "99900" });
+  assert.equal(res.status, 200);
+  assert.equal(sent.amount, 99900);
+  assert.equal(sent.notes.product, "30-minute career session");
+  assert.equal(sent.notes.item, "career-session");
+  assert.equal((await res.json()).product, "30-minute career session");
 });
 
 test("create-order maps Razorpay auth failure to 401 and other errors to 500", async (t) => {
