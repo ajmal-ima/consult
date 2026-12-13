@@ -24,13 +24,22 @@
   <link rel="stylesheet" href="/notebook.css" />
   <style>:root { --hl: var(--c-ochre); --hl-ink: var(--c-ochre); } .pay-status.ok { color: var(--c-green); font-style: normal; } .pay-status.err { color: var(--c-red); font-style: normal; } .pay-form { display: grid; gap: .7rem; margin-top: 1rem; max-width: 34rem; } .pay-form[hidden] { display: none; } .pay-form label { display: grid; gap: .25rem; font-family: var(--hand); font-size: 1.25rem; } .pay-form input, .pay-form textarea { font: 1rem/1.4 var(--text); color: var(--ink); background: var(--card); border: 2px solid var(--ink); border-radius: 6px; padding: .5rem .6rem; }</style>
   <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "WebPage",
-    "name": "Consultations",
-    "url": "https://consult.ajmal.science/",
-    "author": {
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://consult.ajmal.science/#website",
+      "url": "https://consult.ajmal.science/",
+      "name": "consult.ajmal.science",
+      "inLanguage": "en-IN",
+      "author": {
+        "@id": "https://ajmal.science/#person"
+      }
+    },
+    {
       "@type": "Person",
+      "@id": "https://ajmal.science/#person",
       "name": "Ajmal Ibn Mohammed Althaf",
       "url": "https://ajmal.science/",
       "sameAs": [
@@ -38,8 +47,26 @@
         "https://github.com/ajmal-ima",
         "https://www.instagram.com/ajmalqx/"
       ]
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "name": "Consultations",
+      "url": "https://consult.ajmal.science/",
+      "author": {
+        "@id": "https://ajmal.science/#person"
+      },
+      "@id": "https://consult.ajmal.science/#webpage",
+      "isPartOf": {
+        "@id": "https://consult.ajmal.science/#website"
+      },
+      "inLanguage": "en-IN",
+      "about": {
+        "@id": "https://ajmal.science/#person"
+      }
     }
-  }
+  ]
+}
   </script>
   
   <script defer src="/gc.js"></script>
