@@ -9,6 +9,8 @@
   var api = (form.getAttribute("data-api") || "").replace(/\/$/, "");
   if (!api) return; // Worker not deployed yet: keep the form hidden.
   form.hidden = false;
+  var dateInput = form.elements.date;
+  if (dateInput) dateInput.min = new Date().toISOString().slice(0, 10);
 
   function say(msg, kind) {
     status.textContent = msg;
@@ -48,6 +50,8 @@
       name: form.elements.name.value.trim(),
       email: form.elements.email.value.trim(),
       need: form.elements.need.value.trim(),
+      date: form.elements.date ? form.elements.date.value : "",
+      when: form.elements.when ? form.elements.when.value.trim() : "",
     };
     if (typeof window.Razorpay !== "function") {
       say("The payment window didn't load. Check your connection and try again.", "err");
