@@ -168,6 +168,7 @@ async function handleWebhook(request, env) {
     product: notes.product || "consultation",
     date: notes.date || "",
     when: notes.when || "",
+    phone: p.contact || notes.phone || "",
     amount: ((p.amount || 0) / 100).toLocaleString("en-IN", { style: "currency", currency: p.currency || "INR" }),
     paymentId: p.id || "",
     orderId: p.order_id || "",
@@ -225,6 +226,7 @@ function buildNotification(booking) {
   lines.push(
     `Name:  ${booking.name}`,
     `Email: ${booking.email}`,
+    ...(booking.phone ? [`Phone: ${booking.phone}`] : []),
     `Topic: ${booking.need}`,
     "",
     `Payment: ${booking.paymentId}`,
