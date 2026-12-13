@@ -54,6 +54,37 @@ test("create-order carries the preferred date and time note", async (t) => {
   assert.equal(sent.notes.when, "6pm IST");
 });
 
+test("the time note is stored exactly as typed, never normalised", async (t) => {
+  let sent;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    sent = JSON.parse(init.body);
+    return new Response(JSON.stringify({ id: "order_E", amount: sent.amount, currency: "INR" }), { status: 200 });
+  });
+  const odd = "7pm IST / 19:00 IST, GMT+5:30 (after 6)";
+  const res = await call("/api/create-order", {
+    item: "first-call",
+    customer: { ...customer, date: "2026-12-20", when: odd },
+  });
+  assert.equal(res.status, 200);
+  assert.equal(sent.notes.when, odd);
+});
+
+test("the notification prints the time note exactly as typed", async (t) => {
+  const mails = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => { mails.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); });
+  const odd = "7pm IST / 19:00 IST, GMT+5:30 (after 6)";
+  const body = JSON.stringify({
+    event: "payment.captured",
+    payload: { payment: { entity: { id: "pay_Z", order_id: "order_Z", amount: 244900, currency: "INR", email: "", notes: { ...customer, date: "2026-12-20", when: odd } } } },
+  });
+  const sig = createHmac("sha256", "whsec").update(body).digest("hex");
+  const res = await worker.fetch(new Request("https://w.test/api/razorpay-webhook", {
+    method: "POST", headers: { "X-Razorpay-Signature": sig }, body,
+  }), hookEnv);
+  assert.equal(res.status, 200);
+  assert.ok(mails[0].text.includes(odd), mails[0].text);
+});
+
 test("create-order rejects amounts under 100 paise and unknown items", async () => {
   assert.equal((await call("/api/create-order", { item: "first-call", customer }, { ...env, FIRST_CALL_PAISE: "99" })).status, 400);
   assert.equal((await call("/api/create-order", { item: "nope", customer })).status, 400);
