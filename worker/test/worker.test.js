@@ -174,3 +174,35 @@ test("webhook returns 500 when the email fails, so Razorpay retries", async (t) 
   const sig = createHmac("sha256", "whsec").update(hookBody).digest("hex");
   assert.equal((await hook(hookBody, sig)).status, 500);
 });
+
+test("the notification shows the name, email and the payer's phone together", async (t) => {
+  const mails = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => { mails.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); });
+  const body = JSON.stringify({
+    event: "payment.captured",
+    payload: { payment: { entity: { id: "pay_P", order_id: "order_P", amount: 99900, currency: "INR", email: "buyer@example.com", contact: "+919876543210", notes: { ...customer } } } },
+  });
+  const sig = createHmac("sha256", "whsec").update(body).digest("hex");
+  const res = await worker.fetch(new Request("https://w.test/api/razorpay-webhook", {
+    method: "POST", headers: { "X-Razorpay-Signature": sig }, body,
+  }), hookEnv);
+  assert.equal(res.status, 200);
+  assert.match(mails[0].text, /Name:  Asha/);
+  assert.match(mails[0].text, /Email: asha@example.com/);
+  assert.match(mails[0].text, /Phone: \+919876543210/);
+});
+
+test("the notification leaves the phone line out when Razorpay has no contact", async (t) => {
+  const mails = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => { mails.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); });
+  const body = JSON.stringify({
+    event: "payment.captured",
+    payload: { payment: { entity: { id: "pay_Q", order_id: "order_Q", amount: 99900, currency: "INR", email: "buyer@example.com", notes: { ...customer } } } },
+  });
+  const sig = createHmac("sha256", "whsec").update(body).digest("hex");
+  await worker.fetch(new Request("https://w.test/api/razorpay-webhook", {
+    method: "POST", headers: { "X-Razorpay-Signature": sig }, body,
+  }), hookEnv);
+  assert.match(mails[0].text, /Name:  Asha/);
+  assert.doesNotMatch(mails[0].text, /Phone:/);
+});
