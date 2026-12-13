@@ -111,7 +111,21 @@ function cleanCustomer(c) {
   const email = clip(c.email, 200);
   const need = clip(c.need, 250);
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
-  return { name, email, need };
+  const out = { name, email, need };
+  // When they want the call, and any time or timezone note. Optional: the page
+  // asks for a date, but an order without one is still a real order.
+  const date = clip(c.date, 20);
+  const when = clip(c.when, 80);
+  if (date) out.date = date;
+  if (when) out.when = when;
+  return out;
+}
+
+// "2026-12-20" -> "Sat, 20 Dec 2026", so the email says the day they picked.
+function readableDate(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toUTCString().slice(0, 16);
 }
 
 async function verifyPayment(body, env, cors) {
@@ -151,6 +165,8 @@ async function handleWebhook(request, env) {
     email: notes.email || p.email || "",
     need: notes.need || "",
     product: notes.product || "consultation",
+    date: notes.date || "",
+    when: notes.when || "",
     amount: ((p.amount || 0) / 100).toLocaleString("en-IN", { style: "currency", currency: p.currency || "INR" }),
     paymentId: p.id || "",
     orderId: p.order_id || "",
@@ -161,18 +177,7 @@ async function handleWebhook(request, env) {
       to: env.NOTIFY_EMAIL,
       reply_to: booking.email || undefined,
       subject: `New booking: ${booking.product}, ${booking.name || booking.email || booking.paymentId}`,
-      text: [
-        `${booking.name || "Someone"} paid ${booking.amount} for a ${booking.product}.`,
-        "",
-        `Name:  ${booking.name}`,
-        `Email: ${booking.email}`,
-        `Topic: ${booking.need}`,
-        "",
-        `Payment: ${booking.paymentId}`,
-        `Order:   ${booking.orderId}`,
-        "",
-        "Reply to this email to write to them directly.",
-      ].join("\n"),
+      text: buildNotification(booking),
     });
     // A failed send returns 500 so Razorpay retries the webhook later.
     if (!sent) return json({ error: "Email failed" }, 500);
@@ -186,6 +191,9 @@ async function handleWebhook(request, env) {
           `Hi ${booking.name || "there"},`,
           "",
           `Thanks for booking a ${booking.product} (${booking.amount}, payment ${booking.paymentId}).`,
+          ...(booking.date
+            ? [`You asked for ${readableDate(booking.date)}${booking.when ? `, ${booking.when}` : ""}.`]
+            : []),
           "I'll email you within a day to fix a time. If anything changes, just reply to this email.",
           "",
           "Ajmal",
@@ -195,6 +203,28 @@ async function handleWebhook(request, env) {
     }
   }
   return json({ ok: true }, 200);
+}
+
+// The booking email. The preferred date and any time note go near the top, so the
+// first thing he reads is when they want the call.
+function buildNotification(booking) {
+  const lines = [`${booking.name || "Someone"} paid ${booking.amount} for a ${booking.product}.`, ""];
+  if (booking.date) {
+    lines.push(`When:  ${readableDate(booking.date)} (${booking.date})${booking.when ? `, ${booking.when}` : ""}`, "");
+  } else if (booking.when) {
+    lines.push(`When:  ${booking.when}`, "");
+  }
+  lines.push(
+    `Name:  ${booking.name}`,
+    `Email: ${booking.email}`,
+    `Topic: ${booking.need}`,
+    "",
+    `Payment: ${booking.paymentId}`,
+    `Order:   ${booking.orderId}`,
+    "",
+    "Reply to this email to write to them directly."
+  );
+  return lines.join("\n");
 }
 
 async function sendEmail(env, msg) {
