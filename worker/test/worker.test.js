@@ -39,6 +39,21 @@ test("create-order uses the server price and returns the order", async (t) => {
   assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://consult.ajmal.science");
 });
 
+test("create-order carries the preferred date and time note", async (t) => {
+  let sent;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    sent = JSON.parse(init.body);
+    return new Response(JSON.stringify({ id: "order_D", amount: sent.amount, currency: "INR" }), { status: 200 });
+  });
+  const res = await call("/api/create-order", {
+    item: "career-session",
+    customer: { ...customer, date: "2026-12-20", when: "6pm IST" },
+  }, { ...env, CAREER_SESSION_PAISE: "99900" });
+  assert.equal(res.status, 200);
+  assert.equal(sent.notes.date, "2026-12-20");
+  assert.equal(sent.notes.when, "6pm IST");
+});
+
 test("create-order rejects amounts under 100 paise and unknown items", async () => {
   assert.equal((await call("/api/create-order", { item: "first-call", customer }, { ...env, FIRST_CALL_PAISE: "99" })).status, 400);
   assert.equal((await call("/api/create-order", { item: "nope", customer })).status, 400);
