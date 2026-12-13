@@ -5,7 +5,8 @@
 //   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET
 //   RAZORPAY_WEBHOOK_SECRET, RESEND_API_KEY   (for booking emails)
 // Plain vars (wrangler.toml): ALLOWED_ORIGINS, FIRST_CALL_PAISE, CAREER_SESSION_PAISE,
-//   CURRENCY, NOTIFY_EMAIL (where booking emails go), MAIL_FROM (sender; optional)
+//   CURRENCY, NOTIFY_EMAIL (comma-separated: every address gets the booking mail),
+//   MAIL_FROM (sender; optional, enables the buyer receipt)
 //
 //   POST /api/create-order   { item: "first-call" | "career-session", customer: { name, email, need } }
 //                            -> { order_id, amount, currency, key_id, product }
@@ -173,19 +174,26 @@ async function handleWebhook(request, env) {
   };
 
   if (env.RESEND_API_KEY && env.NOTIFY_EMAIL) {
-    const sent = await sendEmail(env, {
-      to: env.NOTIFY_EMAIL,
-      reply_to: booking.email || undefined,
-      subject: `New booking: ${booking.product}, ${booking.name || booking.email || booking.paymentId}`,
-      text: buildNotification(booking),
-    });
+    // NOTIFY_EMAIL is a comma-separated list: every address gets the booking mail,
+    // and reply goes to the buyer from whichever mailbox he answers in.
+    const owners = env.NOTIFY_EMAIL.split(",").map((s) => s.trim()).filter(Boolean);
+    let sent = true;
+    for (const to of owners) {
+      const ok = await sendEmail(env, {
+        to,
+        reply_to: booking.email || undefined,
+        subject: `New booking: ${booking.product}, ${booking.name || booking.email || booking.paymentId}`,
+        text: buildNotification(booking),
+      });
+      if (!ok) sent = false;
+    }
     // A failed send returns 500 so Razorpay retries the webhook later.
     if (!sent) return json({ error: "Email failed" }, 500);
 
     if (env.MAIL_FROM && booking.email) {
       await sendEmail(env, {
         to: booking.email,
-        reply_to: env.NOTIFY_EMAIL,
+        reply_to: owners[0],
         subject: "Your call with Ajmal",
         text: [
           `Hi ${booking.name || "there"},`,
