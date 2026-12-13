@@ -4,10 +4,11 @@
 // Secrets live only in Cloudflare (wrangler secret put / dashboard), never in git:
 //   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET
 //   RAZORPAY_WEBHOOK_SECRET, RESEND_API_KEY   (for booking emails)
-// Plain vars (wrangler.toml): ALLOWED_ORIGINS, FIRST_CALL_PAISE, CURRENCY,
-//   NOTIFY_EMAIL (where booking emails go), MAIL_FROM (sender; optional)
+// Plain vars (wrangler.toml): ALLOWED_ORIGINS, FIRST_CALL_PAISE, CAREER_SESSION_PAISE,
+//   CURRENCY, NOTIFY_EMAIL (where booking emails go), MAIL_FROM (sender; optional)
 //
-//   POST /api/create-order   { item: "first-call", customer: { name, email, need } }  -> { order_id, amount, currency, key_id }
+//   POST /api/create-order   { item: "first-call" | "career-session", customer: { name, email, need } }
+//                            -> { order_id, amount, currency, key_id, product }
 //   POST /api/razorpay-webhook  (called by Razorpay on payment.captured; emails you the booking)
 //   POST /api/verify-payment { razorpay_order_id, razorpay_payment_id, razorpay_signature } -> { ok: true }
 
@@ -39,15 +40,26 @@ export default {
   },
 };
 
-// Prices are set here on the server, so the browser can't change what is charged.
-function priceFor(item, env) {
-  const prices = { "first-call": parseInt(env.FIRST_CALL_PAISE, 10) };
-  return prices[item];
+// Prices and names are set here on the server, so the browser can't change what is
+// charged, and the order always says what was bought.
+const PRODUCTS = {
+  "first-call": { priceVar: "FIRST_CALL_PAISE", label: "45-minute first call" },
+  "career-session": { priceVar: "CAREER_SESSION_PAISE", label: "30-minute career session" },
+};
+
+function productFor(item, env) {
+  const product = PRODUCTS[item];
+  if (!product) return null;
+  const amount = parseInt(env[product.priceVar], 10);
+  if (!Number.isInteger(amount)) return null;
+  return { amount, label: product.label };
 }
 
 async function createOrder(body, env, cors) {
-  const amount = priceFor(body && body.item, env);
-  if (!Number.isInteger(amount)) return json({ error: "Unknown item" }, 400, cors);
+  const item = body && body.item;
+  const product = productFor(item, env);
+  if (!product) return json({ error: "Unknown item" }, 400, cors);
+  const amount = product.amount;
   if (amount < MIN_PAISE) return json({ error: "Amount must be at least 100 paise" }, 400, cors);
 
   const customer = cleanCustomer(body.customer);
@@ -64,7 +76,12 @@ async function createOrder(body, env, cors) {
         "Content-Type": "application/json",
         Authorization: "Basic " + btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`),
       },
-      body: JSON.stringify({ amount, currency, receipt, notes: { item: body.item, ...customer } }),
+      body: JSON.stringify({
+        amount,
+        currency,
+        receipt,
+        notes: { item, product: product.label, ...customer },
+      }),
     });
   } catch {
     return json({ error: "Could not reach Razorpay" }, 500, cors);
@@ -79,7 +96,7 @@ async function createOrder(body, env, cors) {
 
   const order = await res.json();
   return json(
-    { order_id: order.id, amount: order.amount, currency: order.currency, key_id: env.RAZORPAY_KEY_ID },
+    { order_id: order.id, amount: order.amount, currency: order.currency, key_id: env.RAZORPAY_KEY_ID, product: product.label },
     200,
     cors
   );
@@ -133,6 +150,7 @@ async function handleWebhook(request, env) {
     name: notes.name || "",
     email: notes.email || p.email || "",
     need: notes.need || "",
+    product: notes.product || "consultation",
     amount: ((p.amount || 0) / 100).toLocaleString("en-IN", { style: "currency", currency: p.currency || "INR" }),
     paymentId: p.id || "",
     orderId: p.order_id || "",
@@ -142,9 +160,9 @@ async function handleWebhook(request, env) {
     const sent = await sendEmail(env, {
       to: env.NOTIFY_EMAIL,
       reply_to: booking.email || undefined,
-      subject: `New consultation booking: ${booking.name || booking.email || booking.paymentId}`,
+      subject: `New booking: ${booking.product}, ${booking.name || booking.email || booking.paymentId}`,
       text: [
-        `${booking.name || "Someone"} paid ${booking.amount} for a first call.`,
+        `${booking.name || "Someone"} paid ${booking.amount} for a ${booking.product}.`,
         "",
         `Name:  ${booking.name}`,
         `Email: ${booking.email}`,
@@ -163,11 +181,11 @@ async function handleWebhook(request, env) {
       await sendEmail(env, {
         to: booking.email,
         reply_to: env.NOTIFY_EMAIL,
-        subject: "Your consultation call with Ajmal",
+        subject: "Your call with Ajmal",
         text: [
           `Hi ${booking.name || "there"},`,
           "",
-          `Thanks for booking a first call (${booking.amount}, payment ${booking.paymentId}).`,
+          `Thanks for booking a ${booking.product} (${booking.amount}, payment ${booking.paymentId}).`,
           "I'll email you within a day to fix a time. If anything changes, just reply to this email.",
           "",
           "Ajmal",
