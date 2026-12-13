@@ -11,5 +11,5 @@ compatibility_date = "2026-12-01"
 ALLOWED_ORIGINS = "https://consult.ajmal.science,http://localhost:8000"
 FIRST_CALL_PAISE = "244900"
 CURRENCY = "INR"
-NOTIFY_EMAIL = "ajmal1729@gmail.com"
+NOTIFY_EMAIL = "ajmal@mail.instinct.com"
 # MAIL_FROM = "Ajmal <consult@ajmal.science>"  # set once the domain is verified in Resend; enables client receipts
